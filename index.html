@@ -1,0 +1,338 @@
+# pimple-game-rica
+
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DON'T POP MY PIMPLES!</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:radial-gradient(circle,#39313a,#100e13);
+ color:white;font-family:Arial,sans-serif;text-align:center;
+}
+header{padding:15px}
+h1{color:#ff879b;margin:8px}
+p{color:#d6cbd0}
+#stage{
+ width:min(95vw,650px);height:470px;margin:auto;
+ position:relative;border-radius:20px;overflow:hidden;
+ background:radial-gradient(ellipse,#66515a,#211b24 70%);
+}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#speech{
+ font-size:26px;font-weight:bold;color:#ff9aaa;
+ min-height:38px;margin:12px;
+}
+button{
+ border:0;border-radius:30px;padding:12px 22px;
+ margin:5px;background:#ff718c;color:white;
+ font-size:16px;cursor:pointer;
+}
+button:active{transform:scale(.95)}
+#info{font-size:17px}
+#hint{font-size:13px;color:#aaa}
+</style>
+</head>
+<body>
+<header>
+<h1>😈 DON'T POP MY PIMPLES!</h1>
+<p>挤痘痘模拟器 · 3D 真人挑战</p>
+</header>
+<div id="stage"></div>
+<div id="speech">不要碰我的脸！</div>
+<div id="info">
+ 痘痘：<span id="score">0</span> /
+ <span id="total">12</span>
+</div>
+<p id="hint">点击红色痘痘挤压 · 拖动鼠标旋转脸部</p>
+<button onclick="resetGame()">重新开始</button>
+<button onclick="changeVoice()">切换语音</button>
+<script type="module">
+import * as THREE from
+'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const stage=document.getElementById('stage');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color('#29222b');
+
+const camera=new THREE.PerspectiveCamera(
+ 35,stage.clientWidth/stage.clientHeight,.1,100
+);
+camera.position.set(0,0,8.2);
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(stage.clientWidth,stage.clientHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.25;
+stage.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffe5d3,0x55404b,2));
+const light=new THREE.DirectionalLight(0xffd5bd,3);
+light.position.set(-3,5,7);scene.add(light);
+const fill=new THREE.PointLight(0xffa3a3,30);
+fill.position.set(3,1,5);scene.add(fill);
+
+const head=new THREE.Group();
+scene.add(head);
+
+function material(color,rough=.65){
+ return new THREE.MeshStandardMaterial({
+  color,roughness:rough
+ });
+}
+const skin=material('#d99b7d',.85);
+const dark=material('#39221e');
+const white=material('#fff1e7');
+const lip=material('#9d4e51');
+const iris=material('#38231d');
+
+function ball(parent,x,y,z,sx,sy,sz,mat){
+ const obj=new THREE.Mesh(
+  new THREE.SphereGeometry(1,48,48),mat
+ );
+ obj.position.set(x,y,z);
+ obj.scale.set(sx,sy,sz);
+ parent.add(obj);
+ return obj;
+}
+
+// 头部
+const skull=ball(head,0,0,0,1.62,2.12,1.15,skin);
+
+// 耳朵
+for(const side of [-1,1]){
+ ball(head,side*1.58,-.05,0,.22,.38,.19,skin);
+ ball(head,side*1.68,-.05,.13,.10,.21,.07,
+ material('#b77565'));
+}
+
+// 额头与脸颊细节
+ball(head,0,.85,.85,.95,.65,.30,skin);
+for(const side of [-1,1]){
+ ball(head,side*.9,-.25,.78,.65,.58,.28,skin);
+}
+
+// 眼睛和眼球
+const eyes=[];
+const brows=[];
+for(const side of [-1,1]){
+ const eye=ball(head,side*.57,.42,.96,.37,.15,.12,white);
+ const pupil=ball(head,side*.57,.42,1.075,.095,.11,.055,iris);
+ ball(head,side*.57,.42,1.12,.043,.055,.025,white);
+ eyes.push(eye);
+ brows.push(ball(head,side*.57,.69,1.0,.43,.09,.12,dark));
+}
+
+// 鼻子
+ball(head,0,.02,1.03,.25,.48,.30,skin);
+ball(head,-.17,-.19,1.14,.12,.09,.10,skin);
+ball(head,.17,-.19,1.14,.12,.09,.10,skin);
+
+// 鼻孔
+for(const side of [-1,1]){
+ ball(head,side*.13,-.22,1.225,.055,.035,.025,dark);
+}
+
+// 嘴巴
+const mouth=ball(head,0,-.83,1.04,.37,.07,.09,lip);
+const mouthInside=ball(head,0,-.84,1.115,.27,.025,.025,dark);
+
+// 下巴
+ball(head,0,-1.35,.73,.68,.36,.30,skin);
+
+// 胡茬
+const beard=material('#705044');
+for(let i=0;i<100;i++){
+ const x=(Math.random()-.5)*1.05;
+ const y=-1.05-Math.random()*.45;
+ const z=.98*Math.sqrt(Math.max(.1,
+ 1-x*x/2.5-y*y/5));
+ const hair=ball(head,x,y,z,.012,.025,.008,beard);
+}
+
+// 痘痘
+const pimples=[];
+const spots=[
+ [-.85,.65],[-.35,.85],[.35,.9],[.85,.65],
+ [-1,.15],[-.48,.1],[.45,.15],[1,.15],
+ [-.8,-.4],[-.35,-.55],[.4,-.5],[.85,-.4]
+];
+
+function frontZ(x,y){
+ return 1.15*Math.sqrt(Math.max(.12,
+ 1-(x/1.62)**2-(y/2.12)**2))+.05;
+}
+function makePimples(){
+ spots.forEach(([x,y],i)=>{
+  const z=frontZ(x,y);
+  const p=new THREE.Group();
+  p.position.set(x,y,z);
+  const bump=ball(p,0,0,0,.105,.11,.07,
+    material('#b62c36',.4));
+  ball(p,-.025,.035,.05,.032,.025,.018,
+    material('#ffb5a0',.3));
+  const target=ball(p,0,0,.01,.14,.14,.09,
+    new THREE.MeshBasicMaterial({
+      transparent:true,opacity:0,depthWrite:false
+    }));
+  target.userData.index=i;
+  p.userData={done:false,bump,target};
+  head.add(p);
+  pimples.push(p);
+ });
+}
+makePimples();
+
+let score=0;
+let voiceIndex=0;
+let painUntil=0;
+let talking=false;
+let mouthPhase=0;
+let dragging=false;
+let moved=false;
+let previousX=0;
+let previousY=0;
+let rotationY=0;
+let rotationX=0;
+
+const lines=[
+ {text:'痛死了！！！',lang:'zh-CN'},
+ {text:'啊啊啊啊！Fuck you！',lang:'en-US'},
+ {text:'放过我吧！！！',lang:'zh-CN'}
+];
+
+function reaction(){
+ const item=lines[voiceIndex%3];
+ voiceIndex++;
+ document.getElementById('speech').textContent=item.text;
+
+ if('speechSynthesis' in window){
+  speechSynthesis.cancel();
+  const msg=new SpeechSynthesisUtterance(item.text);
+  msg.lang=item.lang;
+  msg.rate=1.05;
+  msg.pitch=.85;
+  speechSynthesis.speak(msg);
+  talking=true;
+  msg.onend=()=>talking=false;
+ }
+ painUntil=performance.now()+1100;
+}
+
+function pop(p){
+ if(p.userData.done)return;
+ p.userData.done=true;
+ p.userData.bump.scale.set(.01,.01,.01);
+ p.visible=false;
+ score++;
+ document.getElementById('score').textContent=score;
+ reaction();
+
+ if(score===pimples.length){
+  setTimeout(()=>{
+   document.getElementById('speech').textContent=
+   '救命！终于结束了！';
+  },1200);
+ }
+}
+
+const raycaster=new THREE.Raycaster();
+const pointer=new THREE.Vector2();
+
+function pick(e){
+ const rect=renderer.domElement.getBoundingClientRect();
+ pointer.x=((e.clientX-rect.left)/rect.width)*2-1;
+ pointer.y=-((e.clientY-rect.top)/rect.height)*2+1;
+ raycaster.setFromCamera(pointer,camera);
+ const targets=pimples
+  .filter(p=>!p.userData.done)
+  .map(p=>p.userData.target);
+ const hits=raycaster.intersectObjects(targets);
+ if(hits.length){
+  const p=pimples.find(p=>p.userData.target===hits[0].object);
+  if(p)pop(p);
+ }
+}
+
+renderer.domElement.addEventListener('pointerdown',e=>{
+ dragging=true;moved=false;
+ previousX=e.clientX;previousY=e.clientY;
+});
+renderer.domElement.addEventListener('pointermove',e=>{
+ if(!dragging)return;
+ const dx=e.clientX-previousX;
+ const dy=e.clientY-previousY;
+ if(Math.abs(dx)+Math.abs(dy)>3)moved=true;
+ rotationY+=dx*.008;
+ rotationX=Math.max(-.55,Math.min(.55,rotationX+dy*.005));
+ previousX=e.clientX;previousY=e.clientY;
+});
+renderer.domElement.addEventListener('pointerup',e=>{
+ if(dragging&&!moved)pick(e);
+ dragging=false;
+});
+renderer.domElement.addEventListener('pointercancel',()=>{
+ dragging=false;
+});
+
+function animate(){
+ requestAnimationFrame(animate);
+ const now=performance.now();
+ const pain=now<painUntil;
+ const t=now/1000;
+
+ head.rotation.y+=(rotationY-head.rotation.y)*.08;
+ head.rotation.x+=(rotationX-head.rotation.x)*.08;
+
+ const shake=pain?Math.sin(t*40)*.045:0;
+ head.position.x=shake;
+ head.rotation.z=pain?Math.sin(t*24)*.035:0;
+
+ const eyeScale=pain?.45:1;
+ eyes.forEach(e=>e.scale.y+=(.15*eyeScale-e.scale.y)*.25);
+ brows.forEach((b,i)=>{
+  b.rotation.z+=(pain?(i===0?-.35:.35):0-b.rotation.z)*.18;
+  if(pain)b.position.y=.69+Math.sin(t*12)*.04;
+  else b.position.y+=(.69-b.position.y)*.12;
+ });
+
+ const targetMouthY=pain?.42:.07;
+ mouth.scale.y+=(targetMouthY-mouth.scale.y)*.2;
+ mouthInside.scale.y+=(pain?.15:.025-mouthInside.scale.y)*.2;
+
+ if(talking){
+  mouth.scale.y=.2+Math.abs(Math.sin(t*17))*.25;
+ }
+ renderer.render(scene,camera);
+}
+animate();
+
+function resetGame(){
+ score=0;voiceIndex=0;
+ document.getElementById('score').textContent=0;
+ document.getElementById('speech').textContent='不要碰我的脸！';
+ if('speechSynthesis' in window)speechSynthesis.cancel();
+ pimples.forEach(p=>{
+  p.visible=true;p.userData.done=false;
+  p.userData.bump.scale.set(.105,.11,.07);
+ });
+}
+function changeVoice(){
+ voiceIndex=0;
+ document.getElementById('speech').textContent='语音顺序已重置';
+}
+
+document.getElementById('total').textContent=pimples.length;
+
+window.addEventListener('resize',()=>{
+ const w=stage.clientWidth,h=stage.clientHeight;
+ camera.aspect=w/h;camera.updateProjectionMatrix();
+ renderer.setSize(w,h);
+});
+</script>
+</body>
+</html>

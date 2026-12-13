@@ -1,1 +1,0 @@
-# pimple-game-rica
